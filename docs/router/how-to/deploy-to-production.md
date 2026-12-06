@@ -60,93 +60,76 @@ Create a `netlify.toml` file in your project root:
 
 ## Cloudflare Workers
 
-Deploy your TanStack Router SPA to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/get-started/) with [static assets](https://developers.cloudflare.com/workers/static-assets/) and built-in [Single Page Application (SPA) routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/).
+Deploy your TanStack Router SPA to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) with built-in [Single Page Application (SPA) routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/) using the [Cloudflare CLI (`cf`)](https://developers.cloudflare.com/cf/).
 
-### 1. Create `wrangler.jsonc`
+### 1. Initialize with `cf`
 
-Create a `wrangler.jsonc` file in your project root:
-
-```json
-{
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "my-app",
-  "compatibility_date": "2026-12-06",
-  "assets": {
-    "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
-}
-```
-
-Setting `"not_found_handling": "single-page-application"` serves `index.html` with a `200 OK` status for navigation requests that do not match a static asset, allowing TanStack Router to handle client-side routing without a `_redirects` file.
-
-### 2. Optional: Integrate with `@cloudflare/vite-plugin`
-
-For Vite-native local development in the Workers runtime—or to add a backend API Worker alongside your SPA—install the [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/):
+Install `cf` globally (or run it via `npx cf`) and run `cf init .` in your project root:
 
 ```bash
-npm install -D @cloudflare/vite-plugin wrangler
+npm install --global cf
+cf init .
 ```
 
-Add `cloudflare()` to your `vite.config.ts` after `tanstackRouter()` and `react()`:
+`cf init .` detects your project name and `dist` output directory, adds `cf` as a dev dependency, creates [`cloudflare.config.ts`](https://developers.cloudflare.com/cf/projects/cloudflare-config/), adds a `deploy` script to `package.json`, and updates `.gitignore` (including `.cloudflare/`). Ensure `"type": "module"` is set in `package.json`.
+
+### 2. Enable SPA Routing in `cloudflare.config.ts`
+
+Update the generated `cloudflare.config.ts` to add `assets.notFoundHandling` so unmatched routes serve `index.html` with a `200 OK` status, allowing TanStack Router to handle client-side navigation without a `_redirects` file:
 
 ```ts
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import { tanstackRouter } from '@tanstack/router-plugin/vite'
-import { cloudflare } from '@cloudflare/vite-plugin'
+import { defineConfig } from 'cf/config'
 
 export default defineConfig({
-  plugins: [
-    tanstackRouter({
-      target: 'react',
-      autoCodeSplitting: true,
-    }),
-    react(),
-    cloudflare(),
-  ],
+  worker: {
+    name: 'my-app',
+    compatibilityDate: '2026-11-27',
+    assets: {
+      notFoundHandling: 'single-page-application',
+    },
+    observability: {
+      enabled: true,
+    },
+  },
 })
 ```
 
-When using `@cloudflare/vite-plugin`, you can omit `assets.directory` in `wrangler.jsonc`—the plugin automatically points the generated build configuration at your Vite client output directory (`dist`) and applies your `assets.not_found_handling` setting during both `vite dev` and `wrangler deploy`. Add `.wrangler` to your `.gitignore` file.
+### 3. Build, Preview, and Deploy
 
-### 3. For TanStack Start (SSR)
-
-If you are deploying a full-stack TanStack Start application (with SSR or server functions) rather than a standalone TanStack Router SPA, use `@cloudflare/vite-plugin` with `cloudflare({ viteEnvironment: { name: 'ssr' } })` and `"main": "@tanstack/react-start/server-entry"` as documented in the [TanStack Start Cloudflare Workers hosting guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting#cloudflare-workers--official-partner) and the [Cloudflare Workers TanStack Start guide](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/).
-
-### 4. Deploy via Git (Workers Builds)
-
-Connect your repository to [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/):
-
-1. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → connect your **GitHub** or **GitLab** repository
-2. Configure build settings:
-   - **Build command:** `npm run build`
-   - **Deploy command:** `npx wrangler deploy`
-   - **Root directory:** (leave empty)
-3. Ensure the Worker name in the dashboard matches the `"name"` field in `wrangler.jsonc`, then select **Save and Deploy**
-
-### 5. Deploy via Wrangler CLI
+Build your Vite application, preview it locally in the Workers runtime with `cf dev`, and deploy with `cf deploy`:
 
 ```bash
 # Build your application
 npm run build
 
 # Preview locally
-npx wrangler dev
+cf dev
 
-# Deploy to Cloudflare Workers
-npx wrangler deploy
+# Sign in (first time only) and deploy
+cf auth login
+cf deploy
 ```
 
-> [!TIP]
-> If your project does not have a `wrangler.jsonc` yet, running `npx wrangler deploy` (or `npx wrangler setup`) uses [automatic project configuration](https://developers.cloudflare.com/workers/framework-guides/automatic-configuration/) to detect your Vite setup and generate the required Wrangler config.
+To build and deploy in a single command, update the `deploy` script in `package.json` to `"npm run build && cf deploy"`. You can also deploy a prebuilt output directory directly with `cf deploy ./dist`, or automate deployments in CI using the [`cf` CI guide](https://developers.cloudflare.com/cf/ci/).
+
+### 4. Deploy via Git (Workers Builds)
+
+Connect your repository to [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/):
+
+1. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → connect your GitHub or GitLab repository
+2. Set build settings:
+   - **Build command:** `npm run build`
+   - **Deploy command:** `npx cf deploy`
+   - **Root directory:** (leave empty)
+3. Select **Save and Deploy**
+
+### 5. For TanStack Start (SSR)
+
+If you are deploying a full-stack TanStack Start application (with SSR or server functions) rather than a standalone TanStack Router SPA, follow the [TanStack Start Cloudflare Workers hosting guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting#cloudflare-workers--official-partner) and the [Cloudflare Workers TanStack Start guide](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/).
 
 ---
 
 ## Cloudflare Pages
-
-> [!NOTE]
-> For new static sites and full-stack applications, start with [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/get-started/). Workers supports [static assets](https://developers.cloudflare.com/workers/static-assets/), [framework guides](https://developers.cloudflare.com/workers/framework-guides/), [automatic configuration](https://developers.cloudflare.com/workers/framework-guides/automatic-configuration/) for existing projects, and [Git-connected builds](https://developers.cloudflare.com/workers/ci-cd/builds/). If you already run a Pages project and want to move to Workers, refer to the [Pages to Workers migration guide](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/).
 
 ### 1. Create `_redirects` File
 
