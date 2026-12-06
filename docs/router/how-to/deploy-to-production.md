@@ -58,7 +58,95 @@ Create a `netlify.toml` file in your project root:
 
 ---
 
+## Cloudflare Workers
+
+Deploy your TanStack Router SPA to [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/get-started/) with [static assets](https://developers.cloudflare.com/workers/static-assets/) and built-in [Single Page Application (SPA) routing](https://developers.cloudflare.com/workers/static-assets/routing/single-page-application/).
+
+### 1. Create `wrangler.jsonc`
+
+Create a `wrangler.jsonc` file in your project root:
+
+```json
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "my-app",
+  "compatibility_date": "2026-12-06",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
+```
+
+Setting `"not_found_handling": "single-page-application"` serves `index.html` with a `200 OK` status for navigation requests that do not match a static asset, allowing TanStack Router to handle client-side routing without a `_redirects` file.
+
+### 2. Optional: Integrate with `@cloudflare/vite-plugin`
+
+For Vite-native local development in the Workers runtime—or to add a backend API Worker alongside your SPA—install the [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/):
+
+```bash
+npm install -D @cloudflare/vite-plugin wrangler
+```
+
+Add `cloudflare()` to your `vite.config.ts` after `tanstackRouter()` and `react()`:
+
+```ts
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import { tanstackRouter } from '@tanstack/router-plugin/vite'
+import { cloudflare } from '@cloudflare/vite-plugin'
+
+export default defineConfig({
+  plugins: [
+    tanstackRouter({
+      target: 'react',
+      autoCodeSplitting: true,
+    }),
+    react(),
+    cloudflare(),
+  ],
+})
+```
+
+When using `@cloudflare/vite-plugin`, you can omit `assets.directory` in `wrangler.jsonc`—the plugin automatically points the generated build configuration at your Vite client output directory (`dist`) and applies your `assets.not_found_handling` setting during both `vite dev` and `wrangler deploy`. Add `.wrangler` to your `.gitignore` file.
+
+### 3. For TanStack Start (SSR)
+
+If you are deploying a full-stack TanStack Start application (with SSR or server functions) rather than a standalone TanStack Router SPA, use `@cloudflare/vite-plugin` with `cloudflare({ viteEnvironment: { name: 'ssr' } })` and `"main": "@tanstack/react-start/server-entry"` as documented in the [TanStack Start Cloudflare Workers hosting guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting#cloudflare-workers--official-partner) and the [Cloudflare Workers TanStack Start guide](https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/).
+
+### 4. Deploy via Git (Workers Builds)
+
+Connect your repository to [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/):
+
+1. In the Cloudflare dashboard, go to **Workers & Pages** → **Create application** → connect your **GitHub** or **GitLab** repository
+2. Configure build settings:
+   - **Build command:** `npm run build`
+   - **Deploy command:** `npx wrangler deploy`
+   - **Root directory:** (leave empty)
+3. Ensure the Worker name in the dashboard matches the `"name"` field in `wrangler.jsonc`, then select **Save and Deploy**
+
+### 5. Deploy via Wrangler CLI
+
+```bash
+# Build your application
+npm run build
+
+# Preview locally
+npx wrangler dev
+
+# Deploy to Cloudflare Workers
+npx wrangler deploy
+```
+
+> [!TIP]
+> If your project does not have a `wrangler.jsonc` yet, running `npx wrangler deploy` (or `npx wrangler setup`) uses [automatic project configuration](https://developers.cloudflare.com/workers/framework-guides/automatic-configuration/) to detect your Vite setup and generate the required Wrangler config.
+
+---
+
 ## Cloudflare Pages
+
+> [!NOTE]
+> For new static sites and full-stack applications, start with [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/get-started/). Workers supports [static assets](https://developers.cloudflare.com/workers/static-assets/), [framework guides](https://developers.cloudflare.com/workers/framework-guides/), [automatic configuration](https://developers.cloudflare.com/workers/framework-guides/automatic-configuration/) for existing projects, and [Git-connected builds](https://developers.cloudflare.com/workers/ci-cd/builds/). If you already run a Pages project and want to move to Workers, refer to the [Pages to Workers migration guide](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/).
 
 ### 1. Create `_redirects` File
 
